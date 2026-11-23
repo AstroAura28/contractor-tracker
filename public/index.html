@@ -97,6 +97,7 @@ input[type="number"] { width: 84px; }
 .thr label { color: var(--muted); font-size: 13px; }
 .dup { width: 100%; }
 .dup ul { margin: 6px 0 6px 18px; padding: 0; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .csvbox { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -271,6 +272,10 @@ input[type="date"], input[type="number"], input[type="text"], input[type="email"
       <label for="thr">Flag above (% allowed)</label>
       <input id="thr" type="number" min="0" max="100" step="1" value="15">
     </div>
+    <div class="thr">
+      <label for="thrFn">Flag above (False Negative)</label>
+      <input id="thrFn" type="number" min="0" max="100" step="1" value="5">
+    </div>
     <div class="csvbox"><span class="small muted">Reports in period: <strong id="rperiod" class="num">0</strong></span><button id="csv" class="btn" type="button">Export CSV</button></div>
   </section>
 
@@ -430,6 +435,7 @@ function findHeadlines(items) {
   var MONFULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var LS_THR = 'contractor-tracker:threshold';
+  var LS_THR_FN = 'contractor-tracker:threshold-fn';
 
   var store = { mode: 'loading', reports: [], downloads: null, me: null };
   var state = { mode: 'day', anchor: '', shiftFilter: 'all', sortKey: 'pct', sortDir: 'desc', who: 'team', pendingQueue: [], confirmDel: '' };
@@ -498,6 +504,7 @@ function findHeadlines(items) {
     return d;
   }
   function getThreshold() { var v = parseFloat($('thr').value); return isNaN(v) ? 0 : v; }
+  function getThresholdFn() { var v = parseFloat($('thrFn').value); return isNaN(v) ? 0 : v; }
 
   // Check if report start time matches selected Manila shift interval
   function matchesShift(r, filterVal) {
@@ -936,8 +943,9 @@ function findHeadlines(items) {
       return;
     }
 
-    var thr = getThreshold();
+    var thr = getThreshold(), thrFn = getThresholdFn();
     var maxPct = Math.max.apply(null, rows.map(function (r) { return r.pct || 0; }).concat([1]));
+    var maxFn = Math.max.apply(null, rows.map(function (r) { return r.fnPct || 0; }).concat([1]));
     function th(key, label, right) {
       var b = h('button', { type: 'button', text: label, onclick: function () {
         if (state.sortKey === key) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
@@ -959,14 +967,22 @@ function findHeadlines(items) {
         : over ? h('span', { class: 'pill bad', text: 'Above target' }) : h('span', { class: 'pill good', text: 'Within target' });
       var fill = h('i', { class: over ? 'hi' : '' });
       fill.style.width = Math.max(0, Math.min(100, (r.pct || 0) / maxPct * 100)) + '%';
+      var fnOver = thrFn > 0 && r.fnPct != null && r.fnPct > thrFn;
+      var fnFill = h('i', { class: fnOver ? 'hi' : '' });
+      fnFill.style.width = Math.max(0, Math.min(100, (r.fnPct || 0) / maxFn * 100)) + '%';
+      var fnCell = r.fnPct == null
+        ? h('td', { class: 'r num', text: '\u2013' })
+        : h('td', { class: 'r' }, [h('div', { class: 'pctcell' }, [h('span', { class: 'bar' }, [fnFill]), h('span', { class: 'num', text: fmtPct(r.fnPct) })])]);
+      var fnPill = r.fnPct == null || thrFn <= 0 ? null
+        : fnOver ? h('span', { class: 'pill bad', text: 'FN above target' }) : h('span', { class: 'pill good', text: 'FN within target' });
       return h('tr', null, [
         h('td', null, [h('div', { class: 'who', text: displayName(r.email) }), h('div', { class: 'em', text: r.email })]),
         h('td', { class: 'r num', text: fmtInt(r.reviewed) }),
         h('td', { class: 'r num', text: r.hasFn ? fmtInt(r.fn) : '\u2013' }),
-        h('td', { class: 'r num', text: fmtPct(r.fnPct) }),
+        fnCell,
         h('td', { class: 'r num', text: fmtInt(r.allowed) }),
         h('td', { class: 'r' }, [h('div', { class: 'pctcell' }, [h('span', { class: 'bar' }, [fill]), h('span', { class: 'num', text: fmtPct(r.pct) })])]),
-        h('td', null, [pill])
+        h('td', null, [h('div', { class: 'pills' }, [pill, fnPill])])
       ]);
     }));
     box.appendChild(h('div', { class: 'scroll' }, [h('table', null, [h('thead', null, [head]), body])]));
@@ -1153,7 +1169,9 @@ function findHeadlines(items) {
   });
   $('who').addEventListener('change', function () { state.who = this.value; drawTrend(); });
   $('thr').addEventListener('input', function () { lsSet(LS_THR, this.value); renderTable(); drawTrend(); });
+  $('thrFn').addEventListener('input', function () { lsSet(LS_THR_FN, this.value); renderTable(); });
   var savedThr = lsGet(LS_THR); if (savedThr !== null && savedThr !== '') $('thr').value = savedThr;
+  var savedThrFn = lsGet(LS_THR_FN); if (savedThrFn !== null && savedThrFn !== '') $('thrFn').value = savedThrFn;
 
   var drop = $('drop'), fileInput = $('file');
   $('pick').addEventListener('click', function () { fileInput.click(); });
