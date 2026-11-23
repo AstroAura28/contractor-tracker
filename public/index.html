@@ -95,6 +95,8 @@ input[type="number"] { width: 84px; }
 .spacer { flex: 1 1 0; }
 .thr { display: inline-flex; align-items: center; gap: 8px; }
 .thr label { color: var(--muted); font-size: 13px; }
+.dup { width: 100%; }
+.dup ul { margin: 6px 0 6px 18px; padding: 0; }
 .csvbox { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -236,6 +238,7 @@ input[type="date"], input[type="number"], input[type="text"], input[type="email"
     <button id="pick" class="btn primary" type="button">Choose PDF(s)</button>
     <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
     <p id="dropErr" class="msg-err" role="alert" hidden></p>
+    <div id="dupNote" class="notice dup" role="status" hidden></div>
   </section>
 
   <section id="preview" class="panel admin-only" hidden aria-label="Report preview"></section>
@@ -686,8 +689,47 @@ function findHeadlines(items) {
     });
   }
 
+  // ---- Duplicate detection ----
+  function hasFnData(r) { return r.rows.some(function (x) { return typeof x.fn === 'number'; }); }
+  function normName(n) { return String(n || '').toLowerCase().replace(/\s*\(\d+\)(?=\.pdf$)/, '').trim(); }
+  // A file is skipped when the same file (by name) or the same report period (date + time range) is already saved,
+  // or it was selected twice in this batch. The one exception: re-uploading a saved report that has no false negative
+  // data, when the new file does have it, is allowed so older reports can be brought up to date.
+  function splitDuplicates(results) {
+    var kept = [], skipped = [], seenN = {}, seenI = {};
+    results.forEach(function (item) {
+      var p = item.parsed, nn = normName(item.fileName);
+      var id = p.date ? reportId(p.date, p.start, p.end) : null;
+      if (seenN[nn]) { skipped.push({ name: item.fileName, why: 'it was selected more than once' }); return; }
+      if (id && seenI[id]) { skipped.push({ name: item.fileName, why: 'another selected file covers the same date and time range' }); return; }
+      var matches = store.reports.filter(function (r) {
+        return (id && r.id === id) || (r.source && normName(r.source) === nn);
+      });
+      if (matches.length) {
+        var wouldAdd = hasFnData(p) && !matches.some(hasFnData);
+        if (!wouldAdd) {
+          var byName = matches.some(function (r) { return r.source && normName(r.source) === nn; });
+          skipped.push({ name: item.fileName, why: byName ? 'this file was already uploaded'
+            : 'a report for the same date and time range is already saved (' + (matches[0].source || matches[0].id) + ')' });
+          return;
+        }
+      }
+      seenN[nn] = true; if (id) seenI[id] = true;
+      kept.push(item);
+    });
+    return { kept: kept, skipped: skipped };
+  }
+  function showDup(list) {
+    var box = $('dupNote'); box.textContent = '';
+    if (!list.length) { box.hidden = true; return; }
+    box.hidden = false;
+    box.appendChild(h('strong', { text: list.length + ' duplicate file' + (list.length === 1 ? '' : 's') + ' skipped. Nothing was changed for ' + (list.length === 1 ? 'it' : 'them') + ':' }));
+    box.appendChild(h('ul', null, list.map(function (x) { return h('li', { text: x.name + ' – ' + x.why + '.' }); })));
+    box.appendChild(h('div', { class: 'small', text: 'To replace a saved report, remove it under Saved reports first, then upload it again.' }));
+  }
+
   function handleFiles(files) {
-    var err = $('dropErr'); err.hidden = true;
+    var err = $('dropErr'); err.hidden = true; showDup([]);
     if (!isAdmin()) return;
     if (!files || !files.length) return;
     var fileList = Array.from(files);
@@ -707,9 +749,12 @@ function findHeadlines(items) {
     });
 
     Promise.all(promises).then(function (results) {
-      state.pendingQueue = results;
+      var split = splitDuplicates(results);
+      state.pendingQueue = split.kept;
+      showDup(split.skipped);
       renderPreview();
-      $('preview').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (split.kept.length) $('preview').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      else if (split.skipped.length) toast('All selected files were duplicates, nothing to save.');
     }).catch(function (e) {
       err.textContent = (e && e.message) || 'One of the PDFs could not be read.'; err.hidden = false;
     });
@@ -742,9 +787,11 @@ function findHeadlines(items) {
       
       function refresh() {
         var id = reportId(dateInput.value, parsed.start, parsed.end);
-        var exists = dateInput.value && store.reports.some(function (r) { return r.id === id; });
-        replaceNote.hidden = !exists;
-        replaceNote.textContent = exists ? 'A report for this date and time range is already saved. Saving will replace it.' : '';
+        var saved = dateInput.value ? store.reports.filter(function (r) { return r.id === id; }) : [];
+        replaceNote.hidden = !saved.length;
+        replaceNote.textContent = !saved.length ? ''
+          : hasFnData(saved[0]) ? 'A report for this date and time range is already saved. Saving will replace it.'
+          : 'A report for this date and time range is already saved without false negative data. Saving will update it.';
       }
       dateInput.addEventListener('input', refresh);
       refresh();
