@@ -111,7 +111,7 @@ input[type="number"] { width: 84px; }
 }
 
 .scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; min-width: 760px; }
+table { width: 100%; border-collapse: collapse; min-width: 900px; }
 th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
 tbody tr:last-child td { border-bottom: 0; }
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; white-space: nowrap; }
@@ -333,7 +333,24 @@ var TABLES = [
   ['allowed', /content caught by moderation system and allowed by contractor/i, 'Content caught by moderation system and allowed by contractor']
 ];
 var ROW = /^(\S+@\S+)\s*\|\s*([\d,.]+[kKmMgG]?)(?:\s*\|\s*(\d+(?:\.\d+)?)\s*%)?$/;
-var ROW_ALT = /^(\S+@\S+)\s+([\d,.]+[kKmMgG]?)(?:\s+(\d+(?:\.\d+)?)\s*%)?$/;
+var ROW_MULTI = /^(\S+@\S+)((?:\s+[\d,.]+[kKmMgG]?)+)(?:\s+(\d+(?:\.\d+)?)\s*%)?$/;
+// Counts printed like "1.41k" are rounded, so work the exact figure back from count and percentage when possible.
+function denomFrom(count, text, pct) {
+  if (!/[kKmMgG]$/.test(String(text))) return parseNum(text);
+  if (count > 0 && pct > 0) return Math.round(count * 100 / pct);
+  return parseNum(text);
+}
+// Comments reviewed (the system-rejected comments this contractor reviewed). Falls back to the PDF percentage for reports saved before the column was read.
+function rowCr(r) {
+  if (typeof r.cr === 'number') return r.cr;
+  if (r.allowed > 0 && r.pct > 0) return Math.round(r.allowed * 100 / r.pct);
+  return null;
+}
+// Reviewed count behind the false negative percentage.
+function rowFnRev(r) {
+  if (typeof r.fnRev === 'number') return r.fnRev;
+  return typeof r.fn === 'number' ? (r.reviewed || 0) : null;
+}
 
 function parseReport(lines, fileName, headline) {
   var warnings = [];
@@ -362,9 +379,14 @@ function parseReport(lines, fileName, headline) {
     TABLES.forEach(function (t) { if (t[1].test(l)) hit = t[0]; });
     if (hit) { cur = hit; seen[hit] = true; return; }
     if (!cur) return;
-    var m = l.match(ROW) || l.match(ROW_ALT);
-    if (!m) return;
-    sec[cur].push({ email: m[1].toLowerCase(), n: parseNum(m[2]), pct: m[3] != null ? parseFloat(m[3]) : null });
+    var m = l.match(ROW), nums, pctTxt;
+    if (m) { nums = [m[2]]; pctTxt = m[3]; }
+    else {
+      m = l.match(ROW_MULTI);
+      if (!m) return;
+      nums = m[2].trim().split(/\s+/); pctTxt = m[3];
+    }
+    sec[cur].push({ email: m[1].toLowerCase(), n: parseNum(nums[0]), t2: nums.length > 1 ? nums[1] : null, pct: pctTxt != null ? parseFloat(pctTxt) : null });
   });
 
   var map = {}, order = [];
@@ -374,12 +396,12 @@ function parseReport(lines, fileName, headline) {
   }
   sec.reviewed.forEach(function (r) { get(r.email).reviewed = r.n; });
   var inAllowed = {};
-  sec.allowed.forEach(function (r) { var o = get(r.email); o.allowed = r.n; o.pct = r.pct; inAllowed[r.email] = true; });
+  sec.allowed.forEach(function (r) { var o = get(r.email); o.allowed = r.n; o.pct = r.pct; if (r.t2 != null) o.cr = denomFrom(r.n, r.t2, r.pct); inAllowed[r.email] = true; });
   if (seen.allowed) order.forEach(function (e) { if (!inAllowed[e]) { map[e].allowed = 0; map[e].pct = 0; } });
   // False negatives: content the moderation system missed and the contractor caught and removed.
   // Contractors with none are left out of the PDF table, so they count as 0 when the table exists.
   var inFn = {};
-  sec.fn.forEach(function (r) { get(r.email).fn = r.n; inFn[r.email] = true; });
+  sec.fn.forEach(function (r) { var o = get(r.email); o.fn = r.n; if (r.t2 != null) o.fnRev = denomFrom(r.n, r.t2, r.pct); inFn[r.email] = true; });
   if (seen.fn) order.forEach(function (e) { if (!inFn[e]) map[e].fn = 0; });
 
   TABLES.forEach(function (t) {
@@ -523,23 +545,25 @@ function findHeadlines(items) {
     return true;
   }
 
-  // Individual % allowed = comments allowed / comments reviewed.
-  // Individual % false negatives = false negatives / comments reviewed (only over reports that have false-negative data).
+  // Individual % allowed = comments allowed / comments reviewed (the system-rejected comments that contractor reviewed).
+  // Individual % false negatives = false negatives / total comments reviewed (the PDF's "% removed").
   function aggregate(reports) {
     var map = {};
     reports.forEach(function (r) {
       r.rows.forEach(function (row) {
         var k = String(row.email).toLowerCase();
-        var a = map[k] || (map[k] = { email: k, reviewed: 0, allowed: 0, fn: 0, fnReviewed: 0, hasFn: false });
+        var a = map[k] || (map[k] = { email: k, reviewed: 0, allowed: 0, cr: 0, hasCr: false, fn: 0, fnRev: 0, hasFn: false });
         a.reviewed += row.reviewed || 0;
         a.allowed += row.allowed || 0;
-        if (typeof row.fn === 'number') { a.fn += row.fn; a.fnReviewed += row.reviewed || 0; a.hasFn = true; }
+        var cr = rowCr(row);
+        if (cr != null) { a.cr += cr; a.hasCr = true; }
+        if (typeof row.fn === 'number') { a.fn += row.fn; a.fnRev += rowFnRev(row) || 0; a.hasFn = true; }
       });
     });
     return Object.keys(map).map(function (k) {
       var a = map[k];
-      a.pct = a.reviewed > 0 ? (a.allowed / a.reviewed) * 100 : null;
-      a.fnPct = a.fnReviewed > 0 ? (a.fn / a.fnReviewed) * 100 : null;
+      a.pct = a.cr > 0 ? (a.allowed / a.cr) * 100 : (a.allowed === 0 ? 0 : null);
+      a.fnPct = a.fnRev > 0 ? (a.fn / a.fnRev) * 100 : null;
       return a;
     });
   }
@@ -808,19 +832,20 @@ function findHeadlines(items) {
       var range = parsed.start ? fmtTime(parsed.start) + ' – ' + fmtTime(parsed.end) + (parsed.tz ? ' (' + parsed.tz + ')' : '') : 'Not found';
       
       var thead = h('tr', null, [
-        h('th', { text: 'Contractor' }), h('th', { class: 'r', text: 'Reviewed' }),
+        h('th', { text: 'Contractor' }), h('th', { class: 'r', text: 'Total reviewed' }),
         h('th', { class: 'r', text: 'False negatives' }), h('th', { class: 'r', text: '% false neg.' }),
-        h('th', { class: 'r', text: 'Comments allowed' }), h('th', { class: 'r', text: '% allowed' })
+        h('th', { class: 'r', text: 'Comments reviewed' }), h('th', { class: 'r', text: 'Comments allowed' }), h('th', { class: 'r', text: '% allowed' })
       ]);
       var tbody = h('tbody', null, parsed.rows.map(function (r) {
         var hasFn = typeof r.fn === 'number';
-        var fnPct = hasFn && r.reviewed > 0 ? (r.fn / r.reviewed) * 100 : null;
-        var allowedPct = r.reviewed > 0 ? ((r.allowed || 0) / r.reviewed) * 100 : null;
+        var fnDen = rowFnRev(r); var fnPct = hasFn && fnDen > 0 ? (r.fn / fnDen) * 100 : null;
+        var crv = rowCr(r); var allowedPct = crv > 0 ? ((r.allowed || 0) / crv) * 100 : ((r.allowed || 0) === 0 ? 0 : null);
         return h('tr', null, [
           h('td', null, [h('div', { class: 'who', text: displayName(r.email) }), h('div', { class: 'em', text: r.email })]),
           h('td', { class: 'r num', text: fmtInt(r.reviewed) }),
           h('td', { class: 'r num', text: hasFn ? fmtInt(r.fn) : '–' }),
           h('td', { class: 'r num', text: fmtPct(fnPct) }),
+          h('td', { class: 'r num', text: crv == null ? '–' : fmtInt(crv) }),
           h('td', { class: 'r num', text: r.allowed == null ? '–' : fmtInt(r.allowed) }), 
           h('td', { class: 'r num', text: fmtPct(allowedPct) })
         ]);
@@ -922,7 +947,7 @@ function findHeadlines(items) {
     var rows = aggregate(reps);
     renderStats(rows, reps);
     $('tcount').textContent = rows.length ? rows.length + ' contractors' : '';
-    var foot = 'Comments allowed (error) are content the moderation system caught and the contractor allowed. Individual % allowed = comments allowed \u00f7 comments reviewed. Team % allowed = comments allowed \u00f7 comments rejected by moderation. False negatives are content the moderation system missed and the contractor caught and removed. % false negatives = false negatives \u00f7 comments reviewed.';
+    var foot = 'Comments allowed (error) are content the moderation system rejected and the contractor allowed. Comments reviewed are the system-rejected comments that contractor reviewed, and individual % allowed = comments allowed ÷ comments reviewed, as in the PDF. Team % allowed = comments allowed ÷ comments rejected by moderation. False negatives are content the moderation system missed and the contractor caught and removed. % false negatives = false negatives ÷ total reviewed (all comments the contractor reviewed).';
     var tt = periodTotals(reps);
     if (tt.unlisted > 0) foot += ' The totals above include ' + fmtInt(tt.unlisted) + ' reviews from contractors who are not listed in the PDF tables.';
     var noFn = reps.filter(function (r) { return !r.rows.some(function (x) { return typeof x.fn === 'number'; }); }).length;
@@ -957,9 +982,9 @@ function findHeadlines(items) {
       return cell;
     }
     var head = h('tr', null, [
-      th('name', 'Contractor', false), th('reviewed', 'Reviewed', true),
+      th('name', 'Contractor', false), th('reviewed', 'Total reviewed', true),
       th('fn', 'False negatives', true), th('fnPct', '% false negatives', true),
-      th('allowed', 'Comments allowed', true), th('pct', '% allowed', true), h('th', { scope: 'col', text: 'Status' })
+      th('cr', 'Comments reviewed', true), th('allowed', 'Comments allowed', true), th('pct', '% allowed', true), h('th', { scope: 'col', text: 'Status' })
     ]);
     var body = h('tbody', null, sortRows(rows).map(function (r) {
       var over = thr > 0 && r.pct != null && r.pct > thr;
@@ -980,6 +1005,7 @@ function findHeadlines(items) {
         h('td', { class: 'r num', text: fmtInt(r.reviewed) }),
         h('td', { class: 'r num', text: r.hasFn ? fmtInt(r.fn) : '\u2013' }),
         fnCell,
+        h('td', { class: 'r num', text: r.hasCr ? fmtInt(r.cr) : '–' }),
         h('td', { class: 'r num', text: fmtInt(r.allowed) }),
         h('td', { class: 'r' }, [h('div', { class: 'pctcell' }, [h('span', { class: 'bar' }, [fill]), h('span', { class: 'num', text: fmtPct(r.pct) })])]),
         h('td', null, [h('div', { class: 'pills' }, [pill, fnPill])])
@@ -1145,11 +1171,11 @@ function findHeadlines(items) {
     var p = periodOf(state.mode, state.anchor);
     var rows = sortRows(aggregate(inPeriod()));
     if (!rows.length) { toast('Nothing to export for this period.'); return; }
-    var lines = [['Period', 'Contractor', 'Email', 'Comments reviewed', 'False negatives', '% false negatives', 'Comments allowed', '% allowed'].join(',')];
+    var lines = [['Period', 'Contractor', 'Email', 'Total reviewed', 'False negatives', '% false negatives', 'Comments reviewed', 'Comments allowed', '% allowed'].join(',')];
     rows.forEach(function (r) {
       lines.push([p.label, displayName(r.email), r.email, r.reviewed,
         r.hasFn ? r.fn : '', r.fnPct == null ? '' : r.fnPct.toFixed(2),
-        r.allowed, r.pct == null ? '' : r.pct.toFixed(2)].map(csvCell).join(','));
+        r.hasCr ? r.cr : '', r.allowed, r.pct == null ? '' : r.pct.toFixed(2)].map(csvCell).join(','));
     });
     saveFile('contractor-review-' + state.mode + '-' + p.from + '.csv', lines.join('\n'))
       .then(function () { toast('CSV saved'); })
