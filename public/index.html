@@ -1136,8 +1136,35 @@ function renderReports() {
   var head = h('tr', null, cols.map(function (t, i) {
     return h('th', { class: i === 2 || i === 3 ? 'r' : '', text: t });
   }));
-  var body = h('tbody', null, pageList.map(function (r) {   // <-- was list.map
-    /* ...keep the existing row-building code exactly as it is... */
+
+  var body = h('tbody', null, pageList.map(function (r) {
+    var rev = 0; r.rows.forEach(function (x) { rev += x.reviewed || 0; });
+    var cell;
+    if (state.confirmDel === r.id) {
+      cell = h('div', { class: 'rowend' }, [
+        h('button', { class: 'btn danger', type: 'button', text: 'Remove report', onclick: function () {
+          removeReport(r.id).then(function () { state.confirmDel = ''; renderAll(); toast('Report removed'); })
+            .catch(function () { toast('The report could not be removed. Try again.'); });
+        } }),
+        h('button', { class: 'btn', type: 'button', text: 'Keep', onclick: function () { state.confirmDel = ''; renderReports(); } })
+      ]);
+    } else {
+      cell = h('div', { class: 'rowend' }, [h('button', { class: 'btn', type: 'button', text: 'Remove', onclick: function () { state.confirmDel = r.id; renderReports(); } })]);
+    }
+    var cells = [
+      h('td', { class: 'num', text: longDate(r.date) }),
+      h('td', { text: r.start ? fmtTime(r.start) + ' \u2013 ' + fmtTime(r.end) : 'Not recorded' }),
+      h('td', { class: 'r num', text: String(r.rows.length) }),
+      h('td', { class: 'r num', text: fmtInt(rev) })
+    ];
+    if (isAdmin()) {
+      var fileCell = r.driveUrl
+        ? h('a', { href: r.driveUrl, target: '_blank', rel: 'noopener', text: r.source || 'Open PDF' })
+        : h('span', { text: r.source || '' });
+      cells.push(h('td', { class: 'em muted' }, [fileCell]));
+      cells.push(h('td', null, [cell]));
+    }
+    return h('tr', null, cells);
   }));
   box.appendChild(h('table', null, [h('thead', null, [head]), body]));
 
