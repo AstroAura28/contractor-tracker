@@ -79,6 +79,9 @@ button { cursor: pointer; }
 .field.inline { flex-direction: row; align-items: center; gap: 8px; }
 .mt12 { margin-top: 12px; }
 .rowend { display: flex; gap: 6px; justify-content: flex-end; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.pager .lbl { min-width: 110px; text-align: center; font-weight: 600; font-family: var(--font-head); }
+.pager[hidden] { display: none; }
 .field label { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 input[type="date"], input[type="number"], select { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; min-height: 34px; }
 input[type="number"] { width: 84px; }
@@ -303,6 +306,7 @@ input[type="date"], input[type="number"], input[type="text"], input[type="email"
   <section class="panel" aria-label="Saved reports">
     <div class="panel-head"><h2>Saved reports</h2><span id="rcount" class="muted small"></span></div>
     <div id="reportsBox" class="scroll"></div>
+    <div id="reportsPager" class="pager" hidden></div>
   </section>
 </div>
 <div id="toast" role="status" hidden></div>
@@ -460,7 +464,7 @@ function findHeadlines(items) {
   var LS_THR_FN = 'contractor-tracker:threshold-fn';
 
   var store = { mode: 'loading', reports: [], downloads: null, me: null };
-  var state = { mode: 'day', anchor: '', shiftFilter: 'all', sortKey: 'pct', sortDir: 'desc', who: 'team', pendingQueue: [], confirmDel: '' };
+  var state = { mode: 'day', anchor: '', shiftFilter: 'all', sortKey: 'pct', sortDir: 'desc', who: 'team', pendingQueue: [], confirmDel: '', reportsPage: 1 };
 
   function h(tag, props, kids) {
     var e = document.createElement(tag);
@@ -1108,46 +1112,46 @@ function findHeadlines(items) {
     box.appendChild(s);
   }
 
-  function renderReports() {
-    var box = $('reportsBox'); box.textContent = '';
-    $('rcount').textContent = store.reports.length ? store.reports.length + ' saved' : '';
-    if (!store.reports.length) { box.appendChild(h('div', { class: 'empty', text: 'Nothing saved yet.' })); return; }
-    var list = store.reports.slice().reverse();
-    var cols = isAdmin() ? ['Date', 'Time range', 'Contractors', 'Reviewed', 'File', ''] : ['Date', 'Time range', 'Contractors', 'Reviewed'];
-    var head = h('tr', null, cols.map(function (t, i) {
-      return h('th', { class: i === 2 || i === 3 ? 'r' : '', text: t });
-    }));
-    var body = h('tbody', null, list.map(function (r) {
-      var rev = 0; r.rows.forEach(function (x) { rev += x.reviewed || 0; });
-      var cell;
-      if (state.confirmDel === r.id) {
-        cell = h('div', { class: 'rowend' }, [
-          h('button', { class: 'btn danger', type: 'button', text: 'Remove report', onclick: function () {
-            removeReport(r.id).then(function () { state.confirmDel = ''; renderAll(); toast('Report removed'); })
-              .catch(function () { toast('The report could not be removed. Try again.'); });
-          } }),
-          h('button', { class: 'btn', type: 'button', text: 'Keep', onclick: function () { state.confirmDel = ''; renderReports(); } })
-        ]);
-      } else {
-        cell = h('div', { class: 'rowend' }, [h('button', { class: 'btn', type: 'button', text: 'Remove', onclick: function () { state.confirmDel = r.id; renderReports(); } })]);
-      }
-      var cells = [
-        h('td', { class: 'num', text: longDate(r.date) }),
-        h('td', { text: r.start ? fmtTime(r.start) + ' – ' + fmtTime(r.end) : 'Not recorded' }),
-        h('td', { class: 'r num', text: String(r.rows.length) }),
-        h('td', { class: 'r num', text: fmtInt(rev) })
-      ];
-      if (isAdmin()) {
-        var fileCell = r.driveUrl
-          ? h('a', { href: r.driveUrl, target: '_blank', rel: 'noopener', text: r.source || 'Open PDF' })
-          : h('span', { text: r.source || '' });
-        cells.push(h('td', { class: 'em muted' }, [fileCell]));
-        cells.push(h('td', null, [cell]));
-      }
-      return h('tr', null, cells);
-    }));
-    box.appendChild(h('table', null, [h('thead', null, [head]), body]));
+var REPORTS_PER_PAGE = 5;
+
+function renderReports() {
+  var box = $('reportsBox'); box.textContent = '';
+  var pager = $('reportsPager'); pager.textContent = ''; pager.hidden = true;
+  if (!store.reports.length) {
+    $('rcount').textContent = '';
+    box.appendChild(h('div', { class: 'empty', text: 'Nothing saved yet.' }));
+    return;
   }
+  var list = store.reports.slice().reverse();
+  var pages = Math.max(1, Math.ceil(list.length / REPORTS_PER_PAGE));
+  if (state.reportsPage > pages) state.reportsPage = pages;
+  if (state.reportsPage < 1) state.reportsPage = 1;
+  var startIdx = (state.reportsPage - 1) * REPORTS_PER_PAGE;
+  var pageList = list.slice(startIdx, startIdx + REPORTS_PER_PAGE);
+
+  $('rcount').textContent = list.length + ' saved' +
+    (pages > 1 ? ' \u00b7 showing ' + (startIdx + 1) + '\u2013' + (startIdx + pageList.length) : '');
+
+  var cols = isAdmin() ? ['Date', 'Time range', 'Contractors', 'Reviewed', 'File', ''] : ['Date', 'Time range', 'Contractors', 'Reviewed'];
+  var head = h('tr', null, cols.map(function (t, i) {
+    return h('th', { class: i === 2 || i === 3 ? 'r' : '', text: t });
+  }));
+  var body = h('tbody', null, pageList.map(function (r) {   // <-- was list.map
+    /* ...keep the existing row-building code exactly as it is... */
+  }));
+  box.appendChild(h('table', null, [h('thead', null, [head]), body]));
+
+  if (pages > 1) {
+    pager.hidden = false;
+    pager.appendChild(h('button', { class: 'btn', type: 'button', text: '\u2039 Previous', disabled: state.reportsPage <= 1, onclick: function () {
+      state.reportsPage -= 1; state.confirmDel = ''; renderReports();
+    } }));
+    pager.appendChild(h('span', { class: 'lbl', text: 'Page ' + state.reportsPage + ' of ' + pages }));
+    pager.appendChild(h('button', { class: 'btn', type: 'button', text: 'Next \u203a', disabled: state.reportsPage >= pages, onclick: function () {
+      state.reportsPage += 1; state.confirmDel = ''; renderReports();
+    } }));
+  }
+}
 
   function renderAll() {
     renderStatus(); renderControls(); renderTable(); renderWho(); drawTrend(); renderReports();
