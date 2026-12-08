@@ -213,6 +213,22 @@ input[type="date"], input[type="number"], input[type="text"], input[type="email"
   100% { box-shadow: 0 0 0 0 rgba(255, 200, 70, 0), 0 8px 22px rgba(0, 0, 0, .3); }
 }
 @media (prefers-reduced-motion: reduce) { .guide-btn, .guide-btn::after { animation: none; } }
+   
+/* Button row under the title */
+.top-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.top-links .guide-btn { margin-top: 0; }
+
+/* Shining "Approved Comments Form" button (green variant) */
+.guide-btn.form-btn {
+  color: #062e1c;
+  background: linear-gradient(135deg, #9ff3c6, #3cc985);
+  animation-name: formPulse;
+}
+@keyframes formPulse {
+  0% { box-shadow: 0 0 0 0 rgba(80, 220, 150, .6), 0 8px 22px rgba(0, 0, 0, .3); }
+  70% { box-shadow: 0 0 0 16px rgba(80, 220, 150, 0), 0 8px 22px rgba(0, 0, 0, .3); }
+  100% { box-shadow: 0 0 0 0 rgba(80, 220, 150, 0), 0 8px 22px rgba(0, 0, 0, .3); }
+}
 </style>
 
 <div class="deco" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i><i class="b5"></i><i class="b6"></i><i class="b7"></i><i class="b8"></i><i class="mark"></i></div>
@@ -221,8 +237,10 @@ input[type="date"], input[type="number"], input[type="text"], input[type="email"
     <div>
       <h1>Contractor Review Tracker</h1>
       <p class="sub">Moderation human review, built from the client's PDF reports</p>
-      <a class="guide-btn" href="https://sites.google.com/alunacoagency.com/aluna-mod-guide/important-updates" target="_blank" rel="noopener noreferrer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 21.5V5.5"/><path d="M9 8h7"/></svg>Moderation Guide<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a>
-    </div>
+      <div class="top-links">
+        <a class="guide-btn" href="https://sites.google.com/alunacoagency.com/aluna-mod-guide/important-updates" target="_blank" rel="noopener noreferrer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 21.5V5.5"/><path d="M9 8h7"/></svg>Moderation Guide<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a>
+        <a class="guide-btn form-btn" href="https://docs.google.com/forms/d/e/1FAIpQLSeFLixyi0iRVdMPou_LjG8okI1huGFQ26thDQWtOt8z4DOELA/viewform" target="_blank" rel="noopener noreferrer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 13 2 2 4-4"/></svg>Approved Comments Form<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a>
+      </div>
     <div class="topright">
       <span id="status" class="status">Loading saved reports</span>
       <div class="acct">
