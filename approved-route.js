@@ -87,8 +87,10 @@ async function readSheet() {
 }
 
 module.exports = function mountApproved(app, requireLogin) {
-  app.get('/approved', requireLogin, (req, res) => {
-    res.sendFile(path.join(__dirname, 'approved.html')); // adjust if your HTML lives in /public
+  // The page itself: send signed-out visitors to the login page instead of showing JSON.
+  app.get('/approved', (req, res) => {
+    if (!req.user || req.user.mustChange) return res.redirect('/login');
+    res.sendFile(path.join(__dirname, 'public', 'approved.html'));
   });
 
   app.get('/api/approved', requireLogin, async (req, res) => {
