@@ -388,6 +388,8 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
   function itemEl(r) {
     var c = h('div', { class: 'comment', tabindex: '0', 'aria-label': 'Approved comment', text: r.comment || '(No comment pasted)' });
     var task = safeUrl(r.task), author = safeUrl(r.author);
+    // The form can hold several uploads in one cell, separated by commas.
+    var shots = String(r.screenshot || '').split(/[\s,]+/).filter(function (u) { return safeUrl(u); });
     return h('article', { class: 'item' }, [
       h('div', { class: 'item-top' }, [
         h('strong', { text: displayName(r.email) }),
@@ -402,7 +404,11 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
       h('div', { class: 'links' }, [
         task ? h('a', { class: 'btn small', href: task, target: '_blank', rel: 'noopener noreferrer', text: 'Task \u2197' }) : null,
         author ? h('a', { class: 'btn small', href: author, target: '_blank', rel: 'noopener noreferrer', text: 'Author \u2197' }) : null
-      ])
+      ].concat(shots.map(function (u, i) {
+        return h('a', { class: 'btn small', href: u, target: '_blank', rel: 'noopener noreferrer',
+          text: 'Screenshot' + (shots.length > 1 ? ' ' + (i + 1) : '') + ' \u2197' });
+      }))
+      )
     ]);
   }
   function renderDetail(list) {
