@@ -387,6 +387,10 @@ app.post('/api/drive/test', requireAdmin, ah(async (req, res) => {
   }
 }));
 
+/* ------------------------------------------------------------------ approved comments (Google Sheet) */
+
+require('./approved-route')(app, requireAuth);
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((req, res) => res.redirect('/'));
 
