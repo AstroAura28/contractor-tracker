@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Approved Comments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root {
+  --surface: #eceff6; --surface-2: #d9e0ee; --field: #f8f9fd; --line: #c8d0e2;
+  --fg: #16202b; --muted: #566475;
+  --accent: #0a6c8c; --accent-fg: #fff; --accent-soft: #d3e9f1;
+  --good: #1b7a46; --good-soft: #dff3e7; --bad: #b3261e; --bad-soft: #fbe0dd;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; color: var(--fg);
+  font: 14px/1.5 var(--font-body);
+  background: #1f3c92 linear-gradient(160deg, #2a4aa6 0%, #1f3c92 50%, #162d78 100%) fixed;
+  padding: 20px 16px 48px;
+}
+.wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1, h2 { font-family: var(--font-head); margin: 0; text-wrap: balance; }
+h1 { font-size: 26px; line-height: 1.2; color: #fff; }
+h2 { font-size: 17px; }
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.num { font-variant-numeric: tabular-nums; }
+
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
+.top .sub { color: rgba(255,255,255,.88); margin-top: 2px; }
+.topright { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.acct { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.me, .status { color: rgba(255,255,255,.88); font-size: 12.5px; }
+.status { display: inline-flex; align-items: center; gap: 6px; }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.7); }
+.status.ok::before { background: #7ef0aa; }
+.status.err::before { background: #ffd27a; }
+
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 13px; font-weight: 500; text-decoration: none; color: var(--fg); display: inline-block; }
+.btn:hover { background: var(--surface-2); }
+.btn.small { padding: 4px 10px; font-size: 12.5px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+.panel, .controls { background: var(--surface); border-radius: 12px; box-shadow: 0 10px 30px rgba(6,15,60,.35); min-width: 0; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: transparent; padding: 7px 16px; font-weight: 500; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+.nav { display: inline-flex; align-items: center; gap: 6px; }
+.nav .lbl { min-width: 160px; text-align: center; font-weight: 600; font-family: var(--font-head); }
+.nav .btn { padding: 6px 11px; }
+.field { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.field label { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+select { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; min-height: 34px; min-width: 0; max-width: 100%; }
+.spacer { flex: 1 1 0; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.stat { padding: 14px 16px; border-right: 1px solid var(--line); text-align: center; min-width: 0; }
+.stat:last-child { border-right: 0; }
+.stat .k { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.stat .v { font-family: var(--font-head); font-size: 26px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat .v.text { font-size: 16px; font-family: var(--font-body); font-weight: 600; margin-top: 6px; }
+.stat button.v { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.stat button.v:hover { color: var(--fg); }
+@media (max-width: 640px) { .stat { border-right: 0; border-bottom: 1px solid var(--line); } .stat:last-child { border-bottom: 0; } }
+
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px 16px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: 0; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+th.r, td.r { text-align: right; }
+td .who { font-weight: 600; }
+td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.count { border: 0; border-radius: 99px; padding: 3px 14px; font-weight: 700; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }
+.count:hover { background: var(--accent); color: var(--accent-fg); }
+.count[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+
+.item { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.item-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.meta b { color: var(--fg); font-weight: 600; }
+.comment { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0 8px; }
+.comment.clamp { max-height: 8.2em; overflow: hidden; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; font-size: 12.5px; }
+.empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+.notice { padding: 10px 14px; border-radius: 8px; background: var(--bad-soft); color: var(--bad); }
+.more { display: flex; justify-content: center; padding: 12px 16px; border-top: 1px solid var(--line); }
+.foot { padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Approved Comments</h1>
+      <p class="sub">Live from the Approved Comments Google Form responses</p>
+    </div>
+    <div class="topright">
+      <span id="status" class="status">Loading the Google Sheet</span>
+      <div class="acct">
+        <span id="me" class="me"></span>
+        <a class="btn small" href="/">&#8592; Back to tracker</a>
+        <a id="sheetLink" class="btn small" href="#" target="_blank" rel="noopener noreferrer">Open Google Sheet &#8599;</a>
+        <button id="refresh" class="btn small" type="button">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="controls" aria-label="Period">
+    <div class="seg" role="group" aria-label="View by">
+      <button type="button" data-mode="day">Daily</button>
+      <button type="button" data-mode="week">Weekly</button>
+      <button type="button" data-mode="month">Monthly</button>
+      <button type="button" data-mode="all">All time</button>
+    </div>
+    <div class="nav">
+      <button id="prev" class="btn" type="button" aria-label="Previous period">&#8249;</button>
+      <span id="plabel" class="lbl" aria-live="polite"></span>
+      <button id="next" class="btn" type="button" aria-label="Next period">&#8250;</button>
+      <button id="latest" class="btn" type="button">Latest</button>
+    </div>
+    <span class="spacer"></span>
+    <div class="field">
+      <label for="who">Submitted by</label>
+      <select id="who"></select>
+    </div>
+  </section>
+
+  <div id="error" class="notice" role="alert" hidden></div>
+
+  <section class="panel" aria-label="Summary"><div id="stats" class="stats"></div></section>
+
+  <div class="grid2">
+    <section class="panel" aria-label="By contractor">
+      <div class="panel-head"><h2>By contractor</h2><span class="muted small">Click a number to see the comments</span></div>
+      <div id="byWho" class="scroll"></div>
+    </section>
+    <section class="panel" aria-label="By reason">
+      <div class="panel-head"><h2>By reason for approval</h2></div>
+      <div id="byReason" class="scroll"></div>
+    </section>
+  </div>
+
+  <section id="byDayPanel" class="panel" aria-label="By day" hidden>
+    <div class="panel-head"><h2>By day</h2></div>
+    <div id="byDay" class="scroll"></div>
+  </section>
+
+  <section id="detail" class="panel" aria-label="Approved comments">
+    <div class="panel-head">
+      <div><h2 id="detailTitle">Approved comments</h2><span id="detailSub" class="muted small"></span></div>
+      <button id="clearSel" class="btn small" type="button" hidden>Show all in period</button>
+    </div>
+    <div id="detailList"></div>
+    <div id="detailMore" class="more" hidden></div>
+    <p class="foot">Days follow the time zone set in the Google Sheet (File &gt; Settings). "Open in Sheet" jumps to that exact row.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var MONFULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var PAGE = 30;
+
+  var state = { mode: 'day', anchor: '', who: 'all', sel: null, rows: [], sheetUrl: '', loaded: false, limit: PAGE };
+
+  function h(tag, props, kids) {
+    var e = document.createElement(tag);
+    if (props) Object.keys(props).forEach(function (k) {
+      var v = props[k];
+      if (k === 'class') e.className = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, '');
+      else if (v !== false && v != null) e.setAttribute(k, v);
+    });
+    (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function ymdToDate(s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
+  function dateToYmd(d) { return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); }
+  function addDays(s, n) { var d = ymdToDate(s); d.setUTCDate(d.getUTCDate() + n); return dateToYmd(d); }
+  function md(s) { var d = ymdToDate(s); return MON[d.getUTCMonth()] + ' ' + d.getUTCDate(); }
+  function longDate(s) { var d = ymdToDate(s); return DOW[d.getUTCDay()] + ', ' + md(s) + ', ' + d.getUTCFullYear(); }
+  function fmtTime(ts) { var hh = +ts.slice(11, 13); return ((hh % 12) || 12) + ':' + ts.slice(14, 16) + ' ' + (hh >= 12 ? 'pm' : 'am'); }
+  function fmtInt(n) { return Number(n).toLocaleString('en-US'); }
+  function displayName(email) {
+    if (!email) return 'Unknown';
+    return String(email).split('@')[0].split(/[._-]+/).filter(Boolean)
+      .map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); }).join(' ') || email;
+  }
+  function safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : null; }
+  function isNa(s) { return !s || /^(n\/?a|none|-)$/i.test(s.trim()); }
+
+  function periodOf(mode, anchor) {
+    if (mode === 'all') {
+      var dates = state.rows.map(function (r) { return r.date; }).sort();
+      return { from: dates[0] || anchor, to: dates[dates.length - 1] || anchor, label: 'All time' };
+    }
+    if (mode === 'day') return { from: anchor, to: anchor, label: longDate(anchor) };
+    if (mode === 'week') {
+      var d = ymdToDate(anchor), from = addDays(anchor, -((d.getUTCDay() + 6) % 7)), to = addDays(from, 6);
+      return { from: from, to: to, label: md(from) + ' \u2013 ' + md(to) + ', ' + ymdToDate(to).getUTCFullYear() };
+    }
+    var y = ymdToDate(anchor).getUTCFullYear(), m = ymdToDate(anchor).getUTCMonth();
+    return { from: y + '-' + pad(m + 1) + '-01', to: dateToYmd(new Date(Date.UTC(y, m + 1, 0))), label: MONFULL[m] + ' ' + y };
+  }
+  function shift(dir) {
+    if (state.mode === 'day') return addDays(state.anchor, dir);
+    if (state.mode === 'week') return addDays(state.anchor, 7 * dir);
+    var d = ymdToDate(state.anchor); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + dir);
+    return dateToYmd(d);
+  }
+  function latestDate() { var d = ''; state.rows.forEach(function (r) { if (r.date > d) d = r.date; }); return d; }
+  function todayYmd() { var n = new Date(); return n.getFullYear() + '-' + pad(n.getMonth() + 1) + '-' + pad(n.getDate()); }
+
+  function inPeriod() {
+    if (!state.anchor) return [];
+    var p = periodOf(state.mode, state.anchor);
+    return state.rows.filter(function (r) {
+      return r.date >= p.from && r.date <= p.to && (state.who === 'all' || r.email === state.who);
+    });
+  }
+  function matchesSel(r) {
+    var s = state.sel;
+    if (!s) return true;
+    if (s.kind === 'email') return r.email === s.value;
+    if (s.kind === 'reason') return (r.reason || 'No reason given') === s.value;
+    if (s.kind === 'day') return r.date === s.value;
+    return true;
+  }
+  function groupCount(list, keyFn) {
+    var m = {};
+    list.forEach(function (r) { var k = keyFn(r); m[k] = (m[k] || 0) + 1; });
+    return Object.keys(m).map(function (k) { return { key: k, count: m[k] }; })
+      .sort(function (a, b) { return b.count - a.count || a.key.localeCompare(b.key); });
+  }
+
+  function select(sel) {
+    state.sel = sel; state.limit = PAGE;
+    render();
+    $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function countBtn(n, sel, label) {
+    var on = state.sel && sel && state.sel.kind === sel.kind && state.sel.value === sel.value;
+    return h('button', { class: 'count', type: 'button', 'aria-pressed': on ? 'true' : 'false',
+      'aria-label': 'Show ' + n + ' approved comments' + (label ? ' for ' + label : ''),
+      text: fmtInt(n), onclick: function () { select(sel); } });
+  }
+
+  function api(url) {
+    return fetch(url, { credentials: 'same-origin' }).then(function (res) {
+      if (res.status === 401) { location.href = '/login'; throw new Error('Signed out'); }
+      return res.json().catch(function () { return {}; }).then(function (d) {
+        if (!res.ok) throw new Error(d.error || ('Something went wrong (' + res.status + ')'));
+        return d;
+      });
+    });
+  }
+  function load(fresh) {
+    $('refresh').disabled = true;
+    return api('/api/approved' + (fresh ? '?fresh=1' : '')).then(function (d) {
+      state.rows = (d.rows || []).filter(function (r) { return r && r.date; });
+      state.sheetUrl = d.sheetUrl || '';
+      state.loaded = true;
+      if (!state.anchor) state.anchor = latestDate() || todayYmd();
+      var t = d.fetchedAt ? new Date(d.fetchedAt) : new Date();
+      $('status').className = 'status ok';
+      $('status').textContent = 'Synced from Google Sheet \u00b7 ' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      $('error').hidden = true;
+      render();
+    }).catch(function (e) {
+      $('status').className = 'status err';
+      $('status').textContent = 'Could not reach the Google Sheet';
+      $('error').textContent = e.message; $('error').hidden = false;
+      render();
+    }).then(function () { $('refresh').disabled = false; });
+  }
+
+  function renderControls() {
+    document.querySelectorAll('.seg button').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-mode') === state.mode ? 'true' : 'false');
+    });
+    var all = state.mode === 'all';
+    $('plabel').textContent = state.anchor ? periodOf(state.mode, state.anchor).label : '';
+    $('prev').disabled = $('next').disabled = $('latest').disabled = !state.anchor || all;
+    if (state.sheetUrl) $('sheetLink').href = state.sheetUrl;
+
+    var emails = {};
+    state.rows.forEach(function (r) { if (r.email) emails[r.email] = true; });
+    var list = Object.keys(emails).sort(), sel = $('who'), sig = list.join('|');
+    if (sel.getAttribute('data-sig') !== sig) {
+      sel.textContent = '';
+      sel.appendChild(h('option', { value: 'all', text: 'Everyone' }));
+      list.forEach(function (e) { sel.appendChild(h('option', { value: e, text: displayName(e) + ' (' + e + ')' })); });
+      sel.setAttribute('data-sig', sig);
+    }
+    if (state.who !== 'all' && !emails[state.who]) state.who = 'all';
+    sel.value = state.who;
+  }
+
+  function renderStats(list) {
+    var box = $('stats'); box.textContent = '';
+    var people = groupCount(list, function (r) { return r.email; });
+    var reasons = groupCount(list, function (r) { return r.reason || 'No reason given'; });
+    var days = groupCount(list, function (r) { return r.date; });
+    var flagged = list.filter(function (r) { return /^y(es)?$/i.test(r.violation || ''); }).length;
+    box.appendChild(h('div', { class: 'stat' }, [
+      h('div', { class: 'k', text: 'Approved comments' }),
+      list.length ? h('button', { class: 'v', type: 'button', text: fmtInt(list.length), onclick: function () { select(null); } })
+        : h('div', { class: 'v', text: '0' })
+    ]));
+    box.appendChild(h('div', { class: 'stat' }, [h('div', { class: 'k', text: 'Contractors' }), h('div', { class: 'v', text: String(people.length) })]));
+    box.appendChild(h('div', { class: 'stat' }, [h('div', { class: 'k', text: state.mode === 'day' ? 'Busiest hour' : 'Days with approvals' }),
+      h('div', { class: 'v', text: state.mode === 'day' ? busiestHour(list) : String(days.length) })]));
+    box.appendChild(h('div', { class: 'stat' }, [h('div', { class: 'k', text: 'Violation in thread: yes' }), h('div', { class: 'v', text: fmtInt(flagged) })]));
+    box.appendChild(h('div', { class: 'stat' }, [h('div', { class: 'k', text: 'Top reason' }),
+      h('div', { class: 'v text', text: reasons.length ? reasons[0].key : '\u2013' })]));
+  }
+  function busiestHour(list) {
+    if (!list.length) return '\u2013';
+    var top = groupCount(list, function (r) { return r.ts.slice(11, 13); })[0];
+    var hh = +top.key; return ((hh % 12) || 12) + (hh >= 12 ? ' pm' : ' am');
+  }
+
+  function renderGroups(list) {
+    var whoBox = $('byWho'), reasonBox = $('byReason'), dayBox = $('byDay');
+    [whoBox, reasonBox, dayBox].forEach(function (b) { b.textContent = ''; });
+    if (!list.length) {
+      var msg = !state.loaded ? 'Loading' : 'No approved comments for ' + periodOf(state.mode, state.anchor).label + '.';
+      whoBox.appendChild(h('div', { class: 'empty' }, [
+        h('p', { text: msg }),
+        state.loaded && state.rows.length && state.mode !== 'all'
+          ? h('button', { class: 'btn', type: 'button', text: 'Go to latest (' + md(latestDate()) + ')', style: 'margin-top:10px',
+              onclick: function () { state.anchor = latestDate(); state.sel = null; render(); } }) : null
+      ]));
+      reasonBox.appendChild(h('div', { class: 'empty', text: '\u2013' }));
+      $('byDayPanel').hidden = true;
+      return;
+    }
+    whoBox.appendChild(h('table', null, [
+      h('thead', null, [h('tr', null, [h('th', { text: 'Contractor' }), h('th', { class: 'r', text: 'Approved' })])]),
+      h('tbody', null, groupCount(list, function (r) { return r.email; }).map(function (g) {
+        return h('tr', null, [
+          h('td', null, [h('div', { class: 'who', text: displayName(g.key) }), h('div', { class: 'em', text: g.key || 'No email recorded' })]),
+          h('td', { class: 'r' }, [countBtn(g.count, { kind: 'email', value: g.key, label: displayName(g.key) }, displayName(g.key))])
+        ]);
+      }))
+    ]));
+    reasonBox.appendChild(h('table', null, [
+      h('thead', null, [h('tr', null, [h('th', { text: 'Reason' }), h('th', { class: 'r', text: 'Approved' })])]),
+      h('tbody', null, groupCount(list, function (r) { return r.reason || 'No reason given'; }).map(function (g) {
+        return h('tr', null, [h('td', { text: g.key }), h('td', { class: 'r' }, [countBtn(g.count, { kind: 'reason', value: g.key, label: g.key }, g.key)])]);
+      }))
+    ]));
+    $('byDayPanel').hidden = state.mode === 'day';
+    if (state.mode !== 'day') {
+      var days = groupCount(list, function (r) { return r.date; }).sort(function (a, b) { return b.key.localeCompare(a.key); });
+      dayBox.appendChild(h('table', null, [
+        h('thead', null, [h('tr', null, [h('th', { text: 'Date' }), h('th', { class: 'r', text: 'Approved' })])]),
+        h('tbody', null, days.map(function (g) {
+          return h('tr', null, [h('td', { class: 'num', text: longDate(g.key) }), h('td', { class: 'r' }, [countBtn(g.count, { kind: 'day', value: g.key, label: longDate(g.key) }, longDate(g.key))])]);
+        }))
+      ]));
+    }
+  }
+
+  function rowLink(r) {
+    if (!state.sheetUrl || !r.row) return null;
+    return state.sheetUrl + '&range=A' + r.row + ':I' + r.row;
+  }
+  function itemEl(r) {
+    var long = (r.comment || '').length > 380 || (r.comment || '').split('\n').length > 6;
+    var c = h('div', { class: 'comment' + (long ? ' clamp' : ''), text: r.comment || '(No comment pasted)' });
+    var toggle = long ? h('button', { class: 'linkbtn', type: 'button', text: 'Show full comment', onclick: function () {
+      var open = c.classList.toggle('clamp');
+      toggle.textContent = open ? 'Show full comment' : 'Show less';
+    } }) : null;
+    var task = safeUrl(r.task), author = safeUrl(r.author), sheet = rowLink(r);
+    return h('article', { class: 'item' }, [
+      h('div', { class: 'item-top' }, [
+        h('strong', { text: displayName(r.email) }),
+        h('span', { class: 'muted small num', text: longDate(r.date) + ' \u00b7 ' + fmtTime(r.ts) })
+      ]),
+      h('div', { class: 'meta' }, [
+        h('span', null, ['Reason: ', h('b', { text: r.reason || '\u2013' })]),
+        h('span', null, ['Violation in thread: ', h('b', { text: r.violation || '\u2013' })]),
+        isNa(r.details) ? null : h('span', null, ['Details: ', h('b', { text: r.details })])
+      ]),
+      c,
+      h('div', { class: 'links' }, [
+        toggle,
+        task ? h('a', { class: 'btn small', href: task, target: '_blank', rel: 'noopener noreferrer', text: 'Task \u2197' }) : null,
+        author ? h('a', { class: 'btn small', href: author, target: '_blank', rel: 'noopener noreferrer', text: 'Author \u2197' }) : null,
+        sheet ? h('a', { class: 'btn small primary', href: sheet, target: '_blank', rel: 'noopener noreferrer', text: 'Open in Sheet \u2197' }) : null
+      ])
+    ]);
+  }
+  function renderDetail(list) {
+    var box = $('detailList'), more = $('detailMore');
+    box.textContent = ''; more.textContent = ''; more.hidden = true;
+    var rows = list.filter(matchesSel).sort(function (a, b) { return b.ts.localeCompare(a.ts); });
+    var p = state.anchor ? periodOf(state.mode, state.anchor).label : '';
+    $('detailTitle').textContent = state.sel ? 'Approved comments \u00b7 ' + state.sel.label : 'All approved comments';
+    $('detailSub').textContent = fmtInt(rows.length) + ' in ' + p + (state.who !== 'all' ? ' \u00b7 ' + displayName(state.who) : '');
+    $('clearSel').hidden = !state.sel;
+    if (!rows.length) { box.appendChild(h('div', { class: 'empty', text: state.loaded ? 'Nothing to show for this selection.' : 'Loading' })); return; }
+    rows.slice(0, state.limit).forEach(function (r) { box.appendChild(itemEl(r)); });
+    if (rows.length > state.limit) {
+      more.hidden = false;
+      more.appendChild(h('button', { class: 'btn', type: 'button', text: 'Show ' + Math.min(PAGE, rows.length - state.limit) + ' more',
+        onclick: function () { state.limit += PAGE; renderDetail(inPeriod()); } }));
+    }
+  }
+
+  function render() {
+    renderControls();
+    var list = inPeriod();
+    renderStats(list); renderGroups(list); renderDetail(list);
+  }
+
+  document.querySelectorAll('.seg button').forEach(function (b) {
+    b.addEventListener('click', function () { state.mode = b.getAttribute('data-mode'); state.sel = null; state.limit = PAGE; render(); });
+  });
+  $('prev').addEventListener('click', function () { state.anchor = shift(-1); state.sel = null; render(); });
+  $('next').addEventListener('click', function () { state.anchor = shift(1); state.sel = null; render(); });
+  $('latest').addEventListener('click', function () { var l = latestDate(); if (l) { state.anchor = l; state.sel = null; render(); } });
+  $('who').addEventListener('change', function () { state.who = this.value; state.sel = null; render(); });
+  $('clearSel').addEventListener('click', function () { select(null); });
+  $('refresh').addEventListener('click', function () { load(true); });
+
+  fetch('/api/me', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (me) {
+    if (me) $('me').textContent = me.email + ' \u00b7 ' + (me.role === 'admin' ? 'Admin' : 'Contractor');
+  }).catch(function () {});
+
+  render();
+  load(false);
+  setInterval(function () { if (!document.hidden) load(false); }, 60000);
+})();
+</script>
+</body>
+</html>
