@@ -13,6 +13,7 @@
 // Needs Node 18+ (built-in fetch). No extra npm packages.
 
 const path = require('path');
+const fs = require('fs');
 
 const SCRIPT_URL = process.env.APPROVED_SCRIPT_URL || '';
 const SCRIPT_SECRET = process.env.APPROVED_SCRIPT_SECRET || '';
@@ -88,9 +89,22 @@ async function readSheet() {
 
 module.exports = function mountApproved(app, requireLogin) {
   // The page itself: send signed-out visitors to the login page instead of showing JSON.
+  // Works whether approved.html sits in /public or next to server.js.
+  const pageFile = [
+    path.join(__dirname, 'public', 'approved.html'),
+    path.join(__dirname, 'approved.html'),
+    path.join(process.cwd(), 'public', 'approved.html'),
+    path.join(process.cwd(), 'approved.html'),
+    path.join(__dirname, '..', 'public', 'approved.html')
+  ].find((f) => fs.existsSync(f));
+  console.log('Approved Comments page: ' + (pageFile || 'approved.html NOT FOUND'));
+
   app.get('/approved', (req, res) => {
     if (!req.user || req.user.mustChange) return res.redirect('/login');
-    res.sendFile(path.join(__dirname, 'public', 'approved.html'));
+    if (!pageFile) {
+      return res.status(500).send('approved.html was not found on the server. Put it in the public folder, next to index.html.');
+    }
+    res.sendFile(pageFile);
   });
 
   app.get('/api/approved', requireLogin, async (req, res) => {
