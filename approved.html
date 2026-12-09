@@ -94,8 +94,11 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 .item-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .meta b { color: var(--fg); font-weight: 600; }
-.comment { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0 8px; }
-.comment.clamp { max-height: 8.2em; overflow: hidden; }
+.comment { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0 8px;
+  max-height: 260px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--accent) var(--surface-2); }
+.comment::-webkit-scrollbar { width: 10px; }
+.comment::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 8px; }
+.comment::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 8px; border: 2px solid var(--surface-2); }
 .links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; font-size: 12.5px; }
 .empty { padding: 28px 16px; text-align: center; color: var(--muted); }
@@ -109,14 +112,13 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
   <header class="top">
     <div>
       <h1>Approved Comments</h1>
-      <p class="sub">Live from the Approved Comments Google Form responses</p>
+      <p class="sub">Comments approved by the moderation team</p>
     </div>
     <div class="topright">
-      <span id="status" class="status">Loading the Google Sheet</span>
+      <span id="status" class="status">Loading</span>
       <div class="acct">
         <span id="me" class="me"></span>
         <a class="btn small" href="/">&#8592; Back to tracker</a>
-        <a id="sheetLink" class="btn small" href="#" target="_blank" rel="noopener noreferrer">Open Google Sheet &#8599;</a>
         <button id="refresh" class="btn small" type="button">Refresh</button>
       </div>
     </div>
@@ -169,7 +171,6 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
     </div>
     <div id="detailList"></div>
     <div id="detailMore" class="more" hidden></div>
-    <p class="foot">Days follow the time zone set in the Google Sheet (File &gt; Settings). "Open in Sheet" jumps to that exact row.</p>
   </section>
 </div>
 
@@ -182,7 +183,7 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
   var DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   var PAGE = 30;
 
-  var state = { mode: 'day', anchor: '', who: 'all', sel: null, rows: [], sheetUrl: '', loaded: false, limit: PAGE };
+  var state = { mode: 'day', anchor: '', who: 'all', sel: null, rows: [], loaded: false, limit: PAGE };
 
   function h(tag, props, kids) {
     var e = document.createElement(tag);
@@ -282,17 +283,16 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
     $('refresh').disabled = true;
     return api('/api/approved' + (fresh ? '?fresh=1' : '')).then(function (d) {
       state.rows = (d.rows || []).filter(function (r) { return r && r.date; });
-      state.sheetUrl = d.sheetUrl || '';
       state.loaded = true;
       if (!state.anchor) state.anchor = latestDate() || todayYmd();
       var t = d.fetchedAt ? new Date(d.fetchedAt) : new Date();
       $('status').className = 'status ok';
-      $('status').textContent = 'Synced from Google Sheet \u00b7 ' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      $('status').textContent = 'Updated \u00b7 ' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       $('error').hidden = true;
       render();
     }).catch(function (e) {
       $('status').className = 'status err';
-      $('status').textContent = 'Could not reach the Google Sheet';
+      $('status').textContent = 'Could not load approved comments';
       $('error').textContent = e.message; $('error').hidden = false;
       render();
     }).then(function () { $('refresh').disabled = false; });
@@ -305,7 +305,6 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
     var all = state.mode === 'all';
     $('plabel').textContent = state.anchor ? periodOf(state.mode, state.anchor).label : '';
     $('prev').disabled = $('next').disabled = $('latest').disabled = !state.anchor || all;
-    if (state.sheetUrl) $('sheetLink').href = state.sheetUrl;
 
     var emails = {};
     state.rows.forEach(function (r) { if (r.email) emails[r.email] = true; });
@@ -386,18 +385,9 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
     }
   }
 
-  function rowLink(r) {
-    if (!state.sheetUrl || !r.row) return null;
-    return state.sheetUrl + '&range=A' + r.row + ':I' + r.row;
-  }
   function itemEl(r) {
-    var long = (r.comment || '').length > 380 || (r.comment || '').split('\n').length > 6;
-    var c = h('div', { class: 'comment' + (long ? ' clamp' : ''), text: r.comment || '(No comment pasted)' });
-    var toggle = long ? h('button', { class: 'linkbtn', type: 'button', text: 'Show full comment', onclick: function () {
-      var open = c.classList.toggle('clamp');
-      toggle.textContent = open ? 'Show full comment' : 'Show less';
-    } }) : null;
-    var task = safeUrl(r.task), author = safeUrl(r.author), sheet = rowLink(r);
+    var c = h('div', { class: 'comment', tabindex: '0', 'aria-label': 'Approved comment', text: r.comment || '(No comment pasted)' });
+    var task = safeUrl(r.task), author = safeUrl(r.author);
     return h('article', { class: 'item' }, [
       h('div', { class: 'item-top' }, [
         h('strong', { text: displayName(r.email) }),
@@ -410,10 +400,8 @@ td .em { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
       ]),
       c,
       h('div', { class: 'links' }, [
-        toggle,
         task ? h('a', { class: 'btn small', href: task, target: '_blank', rel: 'noopener noreferrer', text: 'Task \u2197' }) : null,
-        author ? h('a', { class: 'btn small', href: author, target: '_blank', rel: 'noopener noreferrer', text: 'Author \u2197' }) : null,
-        sheet ? h('a', { class: 'btn small primary', href: sheet, target: '_blank', rel: 'noopener noreferrer', text: 'Open in Sheet \u2197' }) : null
+        author ? h('a', { class: 'btn small', href: author, target: '_blank', rel: 'noopener noreferrer', text: 'Author \u2197' }) : null
       ])
     ]);
   }
