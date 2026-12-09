@@ -29,7 +29,8 @@ const COLUMNS = {
   details: /additional/i,
   comment: /approved\s*comment/i,
   email: /^email/i,                 // the Gmail the form records
-  workEmail: /airtasker\s*email/i   // optional formula column with their @airtasker.com email
+  workEmail: /airtasker\s*email/i,  // optional formula column with their @airtasker.com email
+  screenshot: /screenshot/i         // Google Drive link(s) from the form's upload question
 };
 
 // The script sends dates as "YYYY-MM-DDTHH:MM:SS" in the sheet's time zone.
@@ -77,6 +78,7 @@ async function readSheet() {
       violation: cell(row, 'violation'),
       details: cell(row, 'details'),
       comment: cell(row, 'comment'),
+      screenshot: cell(row, 'screenshot'),
       // Prefer the Airtasker email; fall back to the Gmail if the lookup found nothing.
       email: (cell(row, 'workEmail') || cell(row, 'email')).toLowerCase()
     });
