@@ -69,7 +69,6 @@ async function readSheet() {
     const ts = toWallClock(idx.ts >= 0 ? row[idx.ts] : null);
     if (!ts) return; // blank or unreadable row
     rows.push({
-      row: i + 2, // sheet row number, used for the "Open in Sheet" link
       ts,
       date: ts.slice(0, 10),
       task: cell(row, 'task'),
@@ -79,12 +78,12 @@ async function readSheet() {
       details: cell(row, 'details'),
       comment: cell(row, 'comment'),
       // Prefer the Airtasker email; fall back to the Gmail if the lookup found nothing.
-      email: (cell(row, 'workEmail') || cell(row, 'email')).toLowerCase(),
-      gmail: cell(row, 'email').toLowerCase()
+      email: (cell(row, 'workEmail') || cell(row, 'email')).toLowerCase()
     });
   });
 
-  return { rows, sheetUrl: data.sheetUrl || '', fetchedAt: new Date().toISOString() };
+  // The sheet's address is deliberately not sent to the browser.
+  return { rows, fetchedAt: new Date().toISOString() };
 }
 
 module.exports = function mountApproved(app, requireLogin) {
@@ -116,7 +115,7 @@ module.exports = function mountApproved(app, requireLogin) {
       res.json(cache.payload);
     } catch (e) {
       console.error('Approved comments sheet:', e.message);
-      res.status(502).json({ error: 'The Google Sheet could not be read. ' + e.message });
+      res.status(502).json({ error: 'Approved comments could not be loaded right now. Please try again in a minute.' });
     }
   });
 };
